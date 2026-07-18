@@ -1,0 +1,42 @@
+From 62a9383df27de8fc06e2c53d71c7b1091b00c71f Mon Sep 17 00:00:00 2001
+From: WilliamSado <williamsado1004@gmail.com>
+Date: Sun, 19 Jul 2026 04:11:55 +0800
+Subject: [PATCH] camera: Work around ishtar JPEG_R dataspace
+
+Change-Id: Ibe80bfc3def3f60879e6b8f6587b09140e73a490
+---
+ .../device3/aidl/AidlCamera3Device.cpp         | 18 ++++++++++++++----
+ 1 file changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/services/camera/libcameraservice/device3/aidl/AidlCamera3Device.cpp b/services/camera/libcameraservice/device3/aidl/AidlCamera3Device.cpp
+index eae66e8322..ce6ed1fb71 100644
+--- a/services/camera/libcameraservice/device3/aidl/AidlCamera3Device.cpp
++++ b/services/camera/libcameraservice/device3/aidl/AidlCamera3Device.cpp
+@@ -947,10 +947,20 @@ status_t AidlCamera3Device::AidlHalInterface::configureStreams(
+         dst.height = src->height;
+         dst.usage = mapToAidlConsumerUsage(cam3stream->getUsage());
+         dst.rotation = mapToAidlStreamRotation((camera_stream_rotation_t) src->rotation);
+-        dst.format = mapToAidlPixelFormat(cam3stream->isFormatOverridden() ?
+-                    cam3stream->getOriginalFormat() : src->format);
+-        dst.dataSpace = mapToAidlDataspace(cam3stream->isDataSpaceOverridden() ?
+-                    cam3stream->getOriginalDataSpace() : src->data_space);
++        const int32_t halFormat = cam3stream->isFormatOverridden() ?
++                cam3stream->getOriginalFormat() : src->format;
++        dst.format = mapToAidlPixelFormat(halFormat);
++        android_dataspace halDataSpace = cam3stream->isDataSpaceOverridden() ?
++                cam3stream->getOriginalDataSpace() : src->data_space;
++        // Some legacy Qualcomm CHI implementations advertise JPEG_R support, but their
++        // P010 feature-graph descriptors only match HAL_DATASPACE_UNKNOWN. Keep the HLG10
++        // dynamic-range profile intact and only relax the redundant dataspace passed to HAL.
++        if (android::base::GetProperty("ro.product.device", "") == "ishtar" &&
++                halFormat == HAL_PIXEL_FORMAT_YCBCR_P010 &&
++                src->dynamic_range_profile == ANDROID_REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES_MAP_HLG10) {
++            halDataSpace = HAL_DATASPACE_UNKNOWN;
++        }
++        dst.dataSpace = mapToAidlDataspace(halDataSpace);
+         dst.colorSpace = src->color_space;
+ 
+         dst.bufferSize = bufferSizes[i];
+-- 
+2.55.0
+

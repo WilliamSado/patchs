@@ -1,0 +1,126 @@
+From 3a71b4b269b88fe7f575b0eeba24bb734bfe62a8 Mon Sep 17 00:00:00 2001
+From: WilliamSado <williamsado1004@gmail.com>
+Date: Sun, 19 Jul 2026 04:11:40 +0800
+Subject: [PATCH 2/2] Aperture: Make JPEG Ultra HDR resolution configurable
+
+Change-Id: I9504e9325bdcd5092dbb3ab52369d94035e04268
+---
+ .../java/org/lineageos/aperture/CameraActivity.kt  | 14 +++++++++++++-
+ .../aperture/models/CameraConfiguration.kt         |  1 +
+ .../aperture/repositories/OverlaysRepository.kt    | 12 ++++++++++++
+ .../aperture/viewmodels/CameraViewModel.kt         |  1 +
+ app/src/main/res/values/config.xml                 |  5 ++++-
+ 5 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+index edae6e0..a434cf7 100644
+--- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
++++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+@@ -44,6 +44,7 @@ import androidx.camera.core.ExperimentalZeroShutterLag
+ import androidx.camera.core.ImageCapture
+ import androidx.camera.core.MirrorMode
+ import androidx.camera.core.resolutionselector.AspectRatioStrategy
++import androidx.camera.core.resolutionselector.ResolutionFilter
+ import androidx.camera.core.resolutionselector.ResolutionSelector
+ import androidx.camera.extensions.ExtensionMode
+ import androidx.camera.video.Quality
+@@ -1533,7 +1534,18 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+                             } else {
+                                 ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION
+                             }
+-                        )
++                        ).apply {
++                            val maxPixels = cameraConfiguration.maxJpegUltraHdrPixels
++                            if (cameraConfiguration.photoOutputFormat ==
++                                PhotoOutputFormat.JPEG_ULTRA_HDR && maxPixels > 0
++                            ) {
++                                setResolutionFilter(ResolutionFilter { sizes, _ ->
++                                    sizes.filter {
++                                        it.width.toLong() * it.height <= maxPixels.toLong()
++                                    }
++                                })
++                            }
++                        }
+                         .build()
+ 
+                 CameraController.IMAGE_CAPTURE
+diff --git a/app/src/main/java/org/lineageos/aperture/models/CameraConfiguration.kt b/app/src/main/java/org/lineageos/aperture/models/CameraConfiguration.kt
+index f9bfe1d..de34fd9 100644
+--- a/app/src/main/java/org/lineageos/aperture/models/CameraConfiguration.kt
++++ b/app/src/main/java/org/lineageos/aperture/models/CameraConfiguration.kt
+@@ -83,6 +83,7 @@ sealed interface CameraConfiguration {
+         val photoCaptureMode: Int,
+         val photoAspectRatio: Int,
+         val enableHighResolution: Boolean,
++        val maxJpegUltraHdrPixels: Int,
+         val photoOutputFormat: PhotoOutputFormat,
+     ) : CameraConfiguration {
+         override val cameraMode = CameraMode.PHOTO
+diff --git a/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt b/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt
+index 3d05bd2..81beb54 100644
+--- a/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt
++++ b/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt
+@@ -21,6 +21,8 @@ class OverlaysRepository(private val context: Context) {
+ 
+         fun getBoolean(id: Int): Boolean = resources.getBoolean(getIdentifier(id))
+ 
++        fun getInteger(id: Int): Int = resources.getInteger(getIdentifier(id))
++
+         fun getStringArray(id: Int): Array<String> = resources.getStringArray(getIdentifier(id))
+ 
+         @Suppress("DiscouragedApi")
+@@ -135,6 +137,10 @@ class OverlaysRepository(private val context: Context) {
+      */
+     val enableJpegUltraHdr = getBoolean(R.bool.config_enableJpegUltraHdr)
+ 
++    /**
++     * @see R.integer.config_maxJpegUltraHdrPixels
++     */
++    val maxJpegUltraHdrPixels = getInteger(R.integer.config_maxJpegUltraHdrPixels)
+ 
+     private fun getBoolean(id: Int) = rroResources.firstNotNullOfOrNull {
+         runCatching {
+@@ -142,6 +148,12 @@ class OverlaysRepository(private val context: Context) {
+         }.getOrNull()
+     } ?: context.resources.getBoolean(id)
+ 
++    private fun getInteger(id: Int) = rroResources.firstNotNullOfOrNull {
++        runCatching {
++            it.getInteger(id)
++        }.getOrNull()
++    } ?: context.resources.getInteger(id)
++
+     private fun getStringArray(id: Int) = rroResources.firstNotNullOfOrNull {
+         runCatching {
+             it.getStringArray(id)
+diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+index f3d401f..e9d03e8 100644
+--- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
++++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+@@ -1693,6 +1693,7 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+                 photoCaptureMode = photoCaptureMode,
+                 photoAspectRatio = preferencesRepository.photoAspectRatio.value,
+                 enableHighResolution = overlaysRepository.enableHighResolution,
++                maxJpegUltraHdrPixels = overlaysRepository.maxJpegUltraHdrPixels,
+                 photoOutputFormat = photoOutputFormat,
+             )
+         }
+diff --git a/app/src/main/res/values/config.xml b/app/src/main/res/values/config.xml
+index 3e8685f..a065315 100644
+--- a/app/src/main/res/values/config.xml
++++ b/app/src/main/res/values/config.xml
+@@ -85,7 +85,10 @@
+          See: StreamConfigurationMap.getHighResolutionOutputSizes() for more info. -->
+     <bool name="config_enableHighResolution">true</bool>
+ 
+-        <!-- Whether JPEG Ultra HDR may be selected for photo capture. Some camera HALs
++    <!-- Whether JPEG Ultra HDR may be selected for photo capture. Some camera HALs
+          advertise the format but cannot complete the required P010 + JPEG request. -->
+     <bool name="config_enableJpegUltraHdr">true</bool>
++
++    <!-- Maximum pixel count for JPEG Ultra HDR capture, or 0 for no limit. -->
++    <integer name="config_maxJpegUltraHdrPixels">0</integer>
+ </resources>
+-- 
+2.55.0
+

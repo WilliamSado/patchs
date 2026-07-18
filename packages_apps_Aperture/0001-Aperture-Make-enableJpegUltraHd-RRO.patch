@@ -1,0 +1,60 @@
+From b7a5d1c4ed8770c424531ad75ca691d0b2bbbc7d Mon Sep 17 00:00:00 2001
+From: WilliamSado <williamsado1004@gmail.com>
+Date: Sun, 19 Jul 2026 02:33:18 +0800
+Subject: [PATCH 1/2] Aperture: Make enableJpegUltraHd RRO
+
+Change-Id: If374eb3e5a4cc8688a07c9e4e6beb2bd1b5f4083
+---
+ .../lineageos/aperture/repositories/OverlaysRepository.kt   | 6 ++++++
+ .../org/lineageos/aperture/viewmodels/CameraViewModel.kt    | 4 +++-
+ app/src/main/res/values/config.xml                          | 4 ++++
+ 3 files changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt b/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt
+index 3b7663c..3d05bd2 100644
+--- a/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt
++++ b/app/src/main/java/org/lineageos/aperture/repositories/OverlaysRepository.kt
+@@ -130,6 +130,12 @@ class OverlaysRepository(private val context: Context) {
+      */
+     val enableHighResolution = getBoolean(R.bool.config_enableHighResolution)
+ 
++    /**
++     * @see R.bool.config_enableJpegUltraHdr
++     */
++    val enableJpegUltraHdr = getBoolean(R.bool.config_enableJpegUltraHdr)
++
++
+     private fun getBoolean(id: Int) = rroResources.firstNotNullOfOrNull {
+         runCatching {
+             it.getBoolean(id)
+diff --git a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+index 9a59c3c..f3d401f 100644
+--- a/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
++++ b/app/src/main/java/org/lineageos/aperture/viewmodels/CameraViewModel.kt
+@@ -1677,7 +1677,9 @@ class CameraViewModel(application: Application) : ApertureViewModel(application)
+                     PhotoOutputFormat.RAW_JPEG
+                 ) -> PhotoOutputFormat.RAW_JPEG
+ 
+-                usePhotoJpegUltraHdr && camera.supportedPhotoOutputFormats.contains(
++                overlaysRepository.enableJpegUltraHdr
++                        && usePhotoJpegUltraHdr
++                        && camera.supportedPhotoOutputFormats.contains(
+                     PhotoOutputFormat.JPEG_ULTRA_HDR
+                 ) -> PhotoOutputFormat.JPEG_ULTRA_HDR
+ 
+diff --git a/app/src/main/res/values/config.xml b/app/src/main/res/values/config.xml
+index 1920aa1..3e8685f 100644
+--- a/app/src/main/res/values/config.xml
++++ b/app/src/main/res/values/config.xml
+@@ -84,4 +84,8 @@
+     <!-- Whether we should use high resolution output size or not.
+          See: StreamConfigurationMap.getHighResolutionOutputSizes() for more info. -->
+     <bool name="config_enableHighResolution">true</bool>
++
++        <!-- Whether JPEG Ultra HDR may be selected for photo capture. Some camera HALs
++         advertise the format but cannot complete the required P010 + JPEG request. -->
++    <bool name="config_enableJpegUltraHdr">true</bool>
+ </resources>
+-- 
+2.55.0
+
